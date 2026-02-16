@@ -47,7 +47,7 @@ This serves as a foundation for building production-grade data pipelines with LL
 1. **Clone and enter the project:**
    ```bash
    git clone <repo-url>
-   cd ai_intern-main
+   cd ai_intern-assessment
    ```
 
 2. **Create a virtual environment and install dependencies:**
