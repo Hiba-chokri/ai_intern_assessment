@@ -1,9 +1,21 @@
 import json
 import os
+from groq import Groq
+from dotenv import load_dotenv
+
+load_dotenv()
+
+# Configure Groq API
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+if GROQ_API_KEY:
+    client = Groq(api_key=GROQ_API_KEY)
+    model = 'llama-3.3-70b-versatile'
+else:
+    client = None
+    model = None
+    print("Warning: GROQ_API_KEY not set. Using mock LLM.")
 
 CHUNK_MAX_WORDS = 500
-
-# Mock LLM: no API key required. Documented in README; in production would use OpenAI/Anthropic.
 POSITIVE_KEYWORDS = ["growth", "profit", "record", "increase", "gain", "rise", "surge"]
 NEGATIVE_KEYWORDS = ["loss", "decline", "crisis", "drop", "fall", "crash", "recession"]
 TOPIC_OPTIONS = ["Finance", "Markets", "Economy", "Equities", "Business"]
@@ -19,6 +31,52 @@ def chunk_text(text, max_words=CHUNK_MAX_WORDS):
         chunk = " ".join(words[i : i + max_words])
         chunks.append(chunk)
     return chunks
+
+
+def _llm_summarize_chunk(text):
+    """Use Groq LLM to summarize and classify a text chunk."""
+    if not client:
+        return _mock_summarize_chunk(text)
+    
+    prompt = f"""Analyze this financial article text and provide:
+1. Exactly 3 bullet-point summary sentences
+2. Relevant topics from: Finance, Markets, Economy, Equities, Business
+3. Overall sentiment: positive, negative, or neutral
+
+Text: {text}
+
+Format your response as JSON:
+{{
+  "summary": ["bullet 1", "bullet 2", "bullet 3"],
+  "topics": ["topic1", "topic2"],
+  "sentiment": "positive/negative/neutral"
+}}"""
+    
+    try:
+        response = client.chat.completions.create(
+            model=model,
+            messages=[{"role": "user", "content": prompt}],
+            temperature=0.3,
+            max_tokens=500
+        )
+        result_text = response.choices[0].message.content.strip()
+        if "```json" in result_text:
+            result_text = result_text.split("```json")[1].split("```")[0].strip()
+        elif "```" in result_text:
+            result_text = result_text.split("```")[1].split("```")[0].strip()
+        
+        result = json.loads(result_text)
+        summary = result.get("summary", [])[:3]
+        topics = result.get("topics", ["Finance"])
+        sentiment = result.get("sentiment", "neutral").lower()
+        
+        while len(summary) < 3:
+            summary.append("Additional summary point.")
+        
+        return summary, topics, sentiment
+    except Exception as e:
+        print(f"LLM API error: {e}. Falling back to mock.")
+        return _mock_summarize_chunk(text)
 
 
 def _mock_summarize_chunk(text):
@@ -67,16 +125,15 @@ def summarize_article(article_text):
     chunks = chunk_text(article_text, CHUNK_MAX_WORDS)
 
     if len(chunks) == 1:
-        summary, topics, sentiment = _mock_summarize_chunk(chunks[0])
+        summary, topics, sentiment = _llm_summarize_chunk(chunks[0])
         return {"summary": summary[:3], "topics": topics, "sentiment": sentiment}
 
-    # Multiple chunks: summarize each, take first 3 bullets from first chunk, merge sentiment (majority) and topics (union).
     all_summaries = []
     all_topics = set()
     sentiments = []
 
     for chunk in chunks:
-        s, t, sent = _mock_summarize_chunk(chunk)
+        s, t, sent = _llm_summarize_chunk(chunk)
         all_summaries.extend(s)
         all_topics.update(t)
         sentiments.append(sent)

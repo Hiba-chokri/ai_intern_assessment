@@ -9,20 +9,26 @@ import os
 
 def store_results(processed_articles):
     """
-    Store results in CSV and SQLite (output.db).
+    Store results in SQLite database (output.db).
     List columns (summary, topics) are serialized as JSON strings for SQLite.
     """
     df = pd.DataFrame(processed_articles)
 
-    df.to_csv("clean.csv", index=False, encoding="utf-8")
-    print("Stored results in clean.csv")
-
+    # Prepare data for SQLite - serialize lists/dicts as JSON
     df_db = df.copy()
     for col in ["summary", "topics"]:
         if col in df_db.columns:
             df_db[col] = df_db[col].apply(
                 lambda x: json.dumps(x) if isinstance(x, (list, dict)) else x
             )
+    
+    # Create/connect to SQLite database
+    conn = sqlite3.connect("output.db")
+    df_db.to_sql("articles", conn, if_exists="replace", index=False)
+    conn.commit()
+    conn.close()
+    print("Stored results in output.db (articles table)")
+    
     return df
 
 

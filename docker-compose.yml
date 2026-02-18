@@ -1,0 +1,11 @@
+version: '3.8'
+
+services:
+  app:
+    build: .
+    container_name: ai_intern_app
+    volumes:
+      - .:/app
+    env_file:
+      - .env
+    command: /bin/bash -c "python3 ingest.py && python3 summarize.py && python3 store_and_visualize.py"
